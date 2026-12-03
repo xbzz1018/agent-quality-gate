@@ -80,6 +80,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\start_closeout_stack
   --username admin --display-name "Platform Administrator" --password-stdin
 ```
 
+可用默认 API 端口分别检查服务和依赖：
+
+```powershell
+curl.exe --silent --show-error http://127.0.0.1:8000/api/v1/health/live
+curl.exe --silent --show-error http://127.0.0.1:8000/api/v1/health/ready
+```
+
+`live` 确认 API 能响应。`ready` 检查数据库、运行队列及已启用的 OPA。如果返回 `503`，查看响应的 `detail.components` 确认哪个依赖不可用。
+
 可选能力必须分开启用，启用前后都运行 `docker system df` 并检查 E 盘余量：
 
 ```powershell
