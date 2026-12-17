@@ -1,0 +1,20 @@
+[
+  {
+    "case_id": "refund",
+    "expected_document_ids": ["policy", "form"],
+    "baseline": {"code": 0, "data": {"chunks": [
+      {"document_id": "policy"}, {"document_id": "form"}
+    ]}},
+    "candidate": {"code": 0, "data": {"chunks": [
+      {"document_id": "policy"}, {"document_id": "policy"}, {"document_id": "form"}
+    ]}}
+  },
+  {
+    "case_id": "shipping",
+    "expected_document_ids": ["rates"],
+    "baseline": {"code": 0, "data": {"chunks": []}},
+    "candidate": {"code": 0, "data": {"chunks": [
+      {"document_id": "policy"}, {"document_id": "rates"}
+    ]}}
+  }
+]

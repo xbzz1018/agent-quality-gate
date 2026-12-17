@@ -17,6 +17,31 @@ Agent 换模型、提示词或工具后，单看几条回答很难判断能否�
 
 无凭据体验使用明确标记的 HTTP Fake Agent 和合成 Fixture。启动与操作步骤见[运行手册](runbook.md)，初始化操作不代表运行已经完成。
 
+## RAGFlow 检索对比
+
+调整重排模型或检索权重后，用相同的问题和文档库分别调用两次 `POST /api/v1/retrieval`。保存两次首屏响应，确保 `page=1`、`page_size` 不小于评测用的 K，且两次使用的文档 ID 一致。
+
+```mermaid
+flowchart LR
+    A[每题的目标文档和两次检索响应] --> B[aqh ragflow-compare]
+    B --> C{两侧响应有效}
+    C -->|是| D[按前 K 个片段计算文档召回率和首个命中位置]
+    C -->|否| E[报告输入位置并退出]
+    D --> F[按题列出漏召回和新增命中的文档]
+```
+
+在装有 AQH 的环境中运行合成样例：
+
+```shell
+aqh ragflow-compare --cases tests/fixtures/ragflow-retrieval.json --k 2
+```
+
+[输入文件](../tests/fixtures/ragflow-retrieval.json)中，每题有唯一的 `case_id`、目标文档列表 `expected_document_ids` 和两次响应 `baseline`、`candidate`。只需保留 `code` 和 `data.chunks[].document_id`，保持片段原有顺序。
+
+例如目标为 A 和 B，前两条片段从 A、B 变成 A、A 时，召回率从 1 降到 0.5，`lost` 列出 B。重复片段占用排名，同一文档只计一次。汇总的 `mean_recall` 对每题的召回率取平均。没有命中时 `first_rank` 为 `null`。
+
+默认输出 JSON，比较成功返回 0。添加 `--fail-on-loss` 后，只要有一题丢失原本命中的目标文档就返回 1，即使其他题有改善。输入无效或检索失败时返回 2，不输出部分报告。
+
 ## 取舍
 
 **冻结数据和版本，明确对比条件。** 运行前重新校验 Dataset/Case 哈希，防止“同名数据集”已悄悄改变。被 EvalRun 引用的版本绑定也不能继续修改。
