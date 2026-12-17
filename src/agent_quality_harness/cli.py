@@ -9,9 +9,7 @@ from typing import Any
 
 import httpx
 
-from agent_quality_harness.administration import bootstrap_platform_admin
-from agent_quality_harness.core.config import get_settings
-from agent_quality_harness.core.database import Database
+from agent_quality_harness.ragflow import compare_retrieval
 
 
 def gate_exit_code(decision: str) -> int:
@@ -64,6 +62,10 @@ def admin_bootstrap_command(args: argparse.Namespace) -> int:
     if not password:
         print("FAILED: password stdin was empty", file=sys.stderr)
         return 2
+    from agent_quality_harness.administration import bootstrap_platform_admin
+    from agent_quality_harness.core.config import get_settings
+    from agent_quality_harness.core.database import Database
+
     database = Database(get_settings().database_url)
     try:
         with database.session() as session:
@@ -83,6 +85,17 @@ def admin_bootstrap_command(args: argparse.Namespace) -> int:
         database.close()
 
 
+def ragflow_command(args: argparse.Namespace) -> int:
+    try:
+        cases = json.loads(args.cases.read_text(encoding="utf-8-sig"))
+        report = compare_retrieval(cases, args.k)
+    except (OSError, ValueError) as exc:
+        print(f"FAILED: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps(report, indent=2))
+    return int(args.fail_on_loss and any(row["lost"] for row in report["cases"]))
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="aqh")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -93,6 +106,11 @@ def build_parser() -> argparse.ArgumentParser:
     gate.add_argument("--api-key", default=os.getenv("AQH_API_KEY"))
     gate.add_argument("--organization-id", type=int)
     gate.set_defaults(handler=gate_command)
+    compare = commands.add_parser("ragflow-compare", help="compare saved RAGFlow retrieval results")
+    compare.add_argument("--cases", required=True, type=Path, help="JSON array of paired responses")
+    compare.add_argument("--k", type=int, default=5, help="top chunks per response (default: 5)")
+    compare.add_argument("--fail-on-loss", action="store_true", help="exit 1 on lost evidence")
+    compare.set_defaults(handler=ragflow_command)
     admin = commands.add_parser("admin", help="platform administration")
     admin_commands = admin.add_subparsers(dest="admin_command", required=True)
     bootstrap = admin_commands.add_parser("bootstrap", help="create the first administrator")
