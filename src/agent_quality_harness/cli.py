@@ -9,7 +9,7 @@ from typing import Any
 
 import httpx
 
-from agent_quality_harness.ragflow import compare_retrieval
+from agent_quality_harness.ragflow import compare_cutoffs
 
 
 def gate_exit_code(decision: str) -> int:
@@ -88,12 +88,13 @@ def admin_bootstrap_command(args: argparse.Namespace) -> int:
 def ragflow_command(args: argparse.Namespace) -> int:
     try:
         cases = json.loads(args.cases.read_text(encoding="utf-8-sig"))
-        report = compare_retrieval(cases, args.k)
+        reports = compare_cutoffs(cases, args.k or [5])
     except (OSError, ValueError) as exc:
         print(f"FAILED: {exc}", file=sys.stderr)
         return 2
-    print(json.dumps(report, indent=2))
-    return int(args.fail_on_loss and any(row["lost"] for row in report["cases"]))
+    print(json.dumps(reports[0] if len(reports) == 1 else {"reports": reports}, indent=2))
+    lost = any(row["lost"] for report in reports for row in report["cases"])
+    return int(args.fail_on_loss and lost)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -108,7 +109,9 @@ def build_parser() -> argparse.ArgumentParser:
     gate.set_defaults(handler=gate_command)
     compare = commands.add_parser("ragflow-compare", help="compare saved RAGFlow retrieval results")
     compare.add_argument("--cases", required=True, type=Path, help="JSON array of paired responses")
-    compare.add_argument("--k", type=int, default=5, help="top chunks per response (default: 5)")
+    compare.add_argument(
+        "--k", type=int, action="append", help="top chunks; repeat for more cutoffs (default: 5)"
+    )
     compare.add_argument("--fail-on-loss", action="store_true", help="exit 1 on lost evidence")
     compare.set_defaults(handler=ragflow_command)
     admin = commands.add_parser("admin", help="platform administration")
