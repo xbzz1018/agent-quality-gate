@@ -38,12 +38,25 @@ def _load_gate(args: argparse.Namespace) -> dict[str, Any]:
 def gate_command(args: argparse.Namespace) -> int:
     try:
         result = _load_gate(args)
-        decision = str(result["decision"]).lower()
-    except (OSError, ValueError, KeyError, json.JSONDecodeError, httpx.HTTPError) as exc:
+        if not isinstance(result, dict):
+            raise ValueError("expected a gate report object")
+        if result.get("status") == "baseline_required":
+            raise ValueError("a baseline version is required for gate evaluation")
+        decision = result.get("decision")
+        if not isinstance(decision, str) or decision.lower() not in {"ship", "warn", "block"}:
+            raise ValueError("expected a SHIP, WARN or BLOCK decision")
+        decision = decision.lower()
+        reasons = result.get("reasons", [])
+        if not isinstance(reasons, list):
+            raise ValueError("expected a list of gate reasons")
+        for index, reason in enumerate(reasons):
+            if not isinstance(reason, dict) or not isinstance(reason.get("severity", "info"), str):
+                raise ValueError(f"invalid gate reason at index {index}")
+    except (OSError, ValueError, httpx.HTTPError) as exc:
         print(f"FAILED: {exc}", file=sys.stderr)
         return 2
     print(f"Gate decision: {decision.upper()}")
-    for reason in result.get("reasons", []):
+    for reason in reasons:
         print(
             f"- {reason.get('severity', 'info').upper()}: "
             f"{reason.get('rule_id', 'unknown')} "
