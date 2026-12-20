@@ -25,9 +25,10 @@ Agent 换模型、提示词或工具后，单看几条回答很难判断能否�
 flowchart LR
     A[每题的目标文档和两次检索响应] --> B[aqh ragflow-compare]
     B --> C{两侧响应有效}
-    C -->|是| D[按前 K 个片段计算文档召回率和首个命中位置]
+    C -->|是| D[对每个 K 计算文档召回率和首个命中位置]
     C -->|否| E[报告输入位置并退出]
     D --> F[按题列出漏召回和新增命中的文档]
+    F --> G[检查各个 K 是否遗漏目标文档]
 ```
 
 在装有 AQH 的环境中运行合成样例：
@@ -41,6 +42,16 @@ aqh ragflow-compare --cases tests/fixtures/ragflow-retrieval.json --k 2
 例如目标为 A 和 B，前两条片段从 A、B 变成 A、A 时，召回率从 1 降到 0.5，`lost` 列出 B。重复片段占用排名，同一文档只计一次。汇总的 `mean_recall` 对每题的召回率取平均。没有命中时 `first_rank` 为 `null`。
 
 默认输出 JSON，比较成功返回 0。添加 `--fail-on-loss` 后，只要有一题丢失原本命中的目标文档就返回 1，即使其他题有改善。输入无效或检索失败时返回 2，不输出部分报告。
+
+### 判断目标文档是不是排得靠后
+
+```shell
+aqh ragflow-compare --cases tests/fixtures/ragflow-retrieval.json --k 2 --k 3 --fail-on-loss
+```
+
+样例中的 `form` 在新版排到第 3 位，所以 K=2 时出现在 `lost`，K=3 时又能找到。采集首屏时请让 `page_size` 至少覆盖最大的 K。若最大 K 下仍未找到，只能说明该范围内未命中。
+
+重复传入 `--k` 时按首次出现顺序去重。去重后只剩一个 K 时，保留原来的报告格式；有多个 K 时，返回 `reports` 数组。每份多档报告另有 `hit_rate`（至少命中一份目标文档的问题占比）和 `mrr`（首个命中名次的倒数均值，未命中按 0 计）。`--fail-on-loss` 检查所有档位，任一档丢失原有命中就返回 1。
 
 ## 取舍
 

@@ -61,3 +61,28 @@ def test_rejects_ambiguous_cases_and_empty_denominators():
     cases[0]["expected_document_ids"] = []
     with pytest.raises(ValueError, match="expected_document_ids"):
         compare_retrieval(cases, 2)
+
+
+def test_larger_cutoff_does_not_mask_an_earlier_loss(capsys):
+    flags = ["--k", "2", "--k", "2", "--k", "3", "--fail-on-loss"]
+    assert run_comparison(FIXTURE, *flags) == 1
+    small, large = json.loads(capsys.readouterr().out)["reports"]
+    assert [small["k"], large["k"]] == [2, 3]
+    assert small["cases"][0]["lost"] == ["form"]
+    assert large["cases"][0]["lost"] == []
+    assert small["hit_rate"] == {"baseline": 0.5, "candidate": 1.0}
+    assert small["mrr"] == {"baseline": 0.5, "candidate": 0.75}
+
+
+def test_invalid_cutoff_produces_no_partial_report(capsys):
+    assert run_comparison(FIXTURE, "--k", "0", "--k", "3") == 2
+    assert not capsys.readouterr().out
+
+
+def test_default_and_duplicate_cutoffs_preserve_single_report(capsys):
+    assert run_comparison(FIXTURE) == 0
+    default = json.loads(capsys.readouterr().out)
+    assert default["k"] == 5
+    assert set(default) == {"k", "mean_recall", "cases"}
+    assert run_comparison(FIXTURE, "--k", "5", "--k", "5") == 0
+    assert json.loads(capsys.readouterr().out) == default
